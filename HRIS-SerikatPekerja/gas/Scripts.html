@@ -1,0 +1,858 @@
+<script>
+/* ============================================================
+ * HRIS Serikat Pekerja - Client-side SPA
+ * ============================================================ */
+
+const state = {
+  token: localStorage.getItem('hris_token') || null,
+  user: JSON.parse(localStorage.getItem('hris_user') || 'null'),
+  view: 'login',
+  data: {}
+};
+
+// ======= API wrapper ======= //
+function api(method, ...args) {
+  return new Promise((resolve, reject) => {
+    showLoader(true);
+    google.script.run
+      .withSuccessHandler((res) => { showLoader(false); resolve(res); })
+      .withFailureHandler((err) => { showLoader(false); reject(err); })
+      [method](...args);
+  });
+}
+
+// ======= UI helpers ======= //
+function showLoader(on) {
+  const el = document.getElementById('loader');
+  if (el) el.classList.toggle('show', on);
+}
+
+function toast(msg, type = 'info') {
+  const c = document.getElementById('toast-container');
+  if (!c) return;
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function qs(sel, root = document) { return root.querySelector(sel); }
+function qsa(sel, root = document) { return Array.from(root.querySelectorAll(sel)); }
+
+function formToObject(form) {
+  const o = {};
+  qsa('input, select, textarea', form).forEach((el) => {
+    if (!el.name) return;
+    if (el.type === 'checkbox') o[el.name] = el.checked;
+    else o[el.name] = el.value;
+  });
+  return o;
+}
+
+function confirmDialog(msg) { return Promise.resolve(window.confirm(msg)); }
+
+function fmtStatusBadge(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'aktif') return '<span class="badge badge-success">Aktif</span>';
+  if (s === 'nonaktif') return '<span class="badge badge-warning">Nonaktif</span>';
+  if (s === 'resign') return '<span class="badge badge-danger">Resign</span>';
+  return '<span class="badge badge-muted">' + escapeHtml(status) + '</span>';
+}
+function fmtCutiStatus(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'disetujui') return '<span class="badge badge-success">Disetujui</span>';
+  if (s === 'ditolak') return '<span class="badge badge-danger">Ditolak</span>';
+  if (s === 'pending') return '<span class="badge badge-warning">Pending</span>';
+  return '<span class="badge badge-muted">' + escapeHtml(status) + '</span>';
+}
+
+// ======= Clock ======= //
+function startClock() {
+  const el = document.getElementById('clock');
+  if (!el) return;
+  const tick = () => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const days = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+    const bulan = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    el.textContent = days[d.getDay()] + ', ' + pad(d.getDate()) + ' ' + bulan[d.getMonth()] + ' ' + d.getFullYear()
+      + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+// ======= Router ======= //
+function render() {
+  const root = document.getElementById('app');
+  if (!state.token || !state.user) {
+    renderLogin(root);
+    return;
+  }
+  if (state.user.role === 'admin') renderAdmin(root);
+  else renderMember(root);
+}
+
+function saveSession(token, user) {
+  state.token = token; state.user = user;
+  localStorage.setItem('hris_token', token);
+  localStorage.setItem('hris_user', JSON.stringify(user));
+  updateTopbar();
+}
+function clearSession() {
+  state.token = null; state.user = null;
+  localStorage.removeItem('hris_token');
+  localStorage.removeItem('hris_user');
+  updateTopbar();
+}
+function updateTopbar() {
+  const info = document.getElementById('user-info');
+  const btn = document.getElementById('btn-logout');
+  if (state.user) {
+    info.textContent = state.user.nama + ' (' + state.user.role + ')';
+    btn.classList.remove('hide');
+  } else {
+    info.textContent = '';
+    btn.classList.add('hide');
+  }
+}
+
+async function doLogout() {
+  try {
+    if (state.token) await api('logout', state.token);
+  } catch (e) { /* ignore */ }
+  clearSession();
+  render();
+  toast('Anda telah logout', 'success');
+}
+
+// ======= LOGIN VIEW ======= //
+function renderLogin(root) {
+  root.innerHTML = `
+    <div class="login-wrap">
+      <div class="login-card">
+        <h1>HRIS Serikat Pekerja</h1>
+        <div class="sub">Masuk menggunakan NIK ID Card dan tanggal lahir Anda</div>
+        <form id="login-form">
+          <div class="field" style="margin-bottom:12px">
+            <label>NIK ID Card</label>
+            <input name="nikId" required autocomplete="username" placeholder="Contoh: 2024001" />
+          </div>
+          <div class="field" style="margin-bottom:12px">
+            <label>Password (Tanggal Lahir)</label>
+            <input name="password" type="password" required autocomplete="current-password" placeholder="YYYY-MM-DD" />
+            <div class="hint">Format: Tahun-Bulan-Tanggal (contoh: 1990-05-17)</div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Masuk</button>
+        </form>
+        <div class="sub" style="margin-top:16px;font-size:11px">
+          Lupa password? Hubungi admin serikat pekerja Anda.
+        </div>
+      </div>
+    </div>
+  `;
+  qs('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = formToObject(e.target);
+    try {
+      const res = await api('login', data.nikId, data.password, navigator.userAgent);
+      saveSession(res.token, res.user);
+      render();
+      toast('Selamat datang, ' + res.user.nama, 'success');
+    } catch (err) {
+      toast(err.message || String(err), 'error');
+    }
+  });
+}
+
+// ======= MEMBER VIEW ======= //
+function renderMember(root) {
+  const tabs = [
+    { id: 'home', label: 'Beranda' },
+    { id: 'profil', label: 'Profil Saya' },
+    { id: 'cuti', label: 'Ajukan Cuti' },
+    { id: 'resign', label: 'Ajukan Resign' },
+    { id: 'pengumuman', label: 'Pengumuman' },
+    { id: 'posting', label: 'Postingan' }
+  ];
+  const active = state.data.memberTab || 'home';
+  root.innerHTML = `
+    <div class="container">
+      <div class="tabs">
+        ${tabs.map(t => `<button class="tab ${t.id===active?'active':''}" data-tab="${t.id}">${t.label}</button>`).join('')}
+      </div>
+      <div id="tab-content"></div>
+    </div>
+  `;
+  qsa('.tab').forEach(b => b.addEventListener('click', () => {
+    state.data.memberTab = b.dataset.tab;
+    render();
+  }));
+  const tc = qs('#tab-content');
+  if (active === 'home') renderMemberHome(tc);
+  else if (active === 'profil') renderMemberProfile(tc);
+  else if (active === 'cuti') renderMemberCuti(tc);
+  else if (active === 'resign') renderMemberResign(tc);
+  else if (active === 'pengumuman') renderPengumumanList(tc, false);
+  else if (active === 'posting') renderPostingList(tc, false);
+}
+
+function renderMemberHome(el) {
+  const u = state.user;
+  el.innerHTML = `
+    <div class="card">
+      <div class="profile-header">
+        <img src="${u.photoUrl || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(u.nama) + '&background=1e40af&color=fff'}" class="profile-photo" />
+        <div class="profile-info">
+          <h2>${escapeHtml(u.nama)}</h2>
+          <div class="muted">NIK ID: <b>${escapeHtml(u.nikId)}</b> &middot; No. KTA: <b>${escapeHtml(u.noKta || '-')}</b></div>
+          <div class="muted">${escapeHtml(u.jabatan || '-')} &middot; ${fmtStatusBadge(u.active)}</div>
+        </div>
+      </div>
+      <p class="muted">Selamat datang di portal HRIS Serikat Pekerja. Silakan lengkapi profil Anda dan ajukan permohonan cuti/resign melalui tab di atas. Pengumuman terbaru dan postingan serikat pekerja dapat Anda baca di tab masing-masing.</p>
+    </div>
+
+    <div class="card">
+      <h3>Pengumuman Terbaru</h3>
+      <div id="pg-preview"><div class="muted">Memuat...</div></div>
+    </div>
+  `;
+  api('listPengumuman', state.token).then(list => {
+    const c = qs('#pg-preview');
+    if (!list.length) { c.innerHTML = '<div class="muted">Belum ada pengumuman.</div>'; return; }
+    c.innerHTML = list.slice(0, 3).map(p => `
+      <div class="announcement ${p.penting?'penting':''}">
+        <h4>${escapeHtml(p.judul)} ${p.penting?'<span class="badge badge-danger">Penting</span>':''}</h4>
+        <div class="meta">${escapeHtml(p.tanggal)} &middot; ${escapeHtml(p.penulis)}</div>
+        <div>${escapeHtml(p.isi).replace(/\n/g,'<br/>')}</div>
+      </div>
+    `).join('');
+  }).catch(err => toast(err.message, 'error'));
+}
+
+function renderMemberProfile(el) {
+  el.innerHTML = `<div class="card"><div class="muted">Memuat profil...</div></div>`;
+  api('getMe', state.token).then(u => {
+    state.user = u; localStorage.setItem('hris_user', JSON.stringify(u)); updateTopbar();
+    el.innerHTML = `
+      <div class="card">
+        <h2>Profil Saya</h2>
+        <p class="muted">Lengkapi data diri Anda. NIK ID Card, No. KTA, Jabatan, Status Kerja, dan Role hanya bisa diubah oleh admin.</p>
+        <div class="profile-header">
+          <img id="profile-photo" src="${u.photoUrl || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(u.nama) + '&background=1e40af&color=fff'}" class="profile-photo" />
+          <div>
+            <input type="file" id="photo-file" accept="image/*" />
+            <div class="hint">Upload foto (max ~2MB). Tersimpan otomatis di Google Drive.</div>
+          </div>
+        </div>
+        <form id="profile-form">
+          <div class="form-grid">
+            <div class="field"><label>NIK ID Card</label><input name="nikId" value="${escapeHtml(u.nikId)}" readonly /></div>
+            <div class="field"><label>No. KTA</label><input name="noKta" value="${escapeHtml(u.noKta||'')}" readonly /></div>
+            <div class="field full"><label>Nama Lengkap</label><input name="nama" required value="${escapeHtml(u.nama||'')}" /></div>
+            <div class="field"><label>NIK KTP</label><input name="nikKtp" value="${escapeHtml(u.nikKtp||'')}" /></div>
+            <div class="field"><label>Tempat Lahir</label><input name="tempatLahir" value="${escapeHtml(u.tempatLahir||'')}" /></div>
+            <div class="field"><label>Tanggal Lahir</label><input type="date" name="tanggalLahir" value="${escapeHtml(u.tanggalLahir||'')}" /></div>
+            <div class="field"><label>No. HP</label><input name="noHp" value="${escapeHtml(u.noHp||'')}" /></div>
+            <div class="field"><label>Jabatan</label><input name="jabatan" value="${escapeHtml(u.jabatan||'')}" readonly /></div>
+            <div class="field"><label>Status Kerja</label><input name="statusKerja" value="${escapeHtml(u.statusKerja||'')}" readonly /></div>
+            <div class="field"><label>Lama Bekerja</label><input name="lamaBekerja" value="${escapeHtml(u.lamaBekerja||'')}" readonly /></div>
+            <div class="field"><label>Pendidikan Terakhir</label>
+              <select name="pendidikan">
+                <option value="">-- Pilih --</option>
+                ${['SD','SMP','SMA/SMK','D1','D2','D3','D4','S1','S2','S3'].map(p => `<option ${u.pendidikan===p?'selected':''}>${p}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field full">
+              <label>Alamat (dengan lokasi GPS)</label>
+              <textarea name="alamat">${escapeHtml(u.alamat||'')}</textarea>
+              <div class="flex" style="margin-top:6px">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-geo">Deteksi Lokasi Saya</button>
+                <span class="hint" id="geo-info">${u.latitude && u.longitude ? 'Koordinat: ' + u.latitude + ', ' + u.longitude : 'Belum ada koordinat'}</span>
+              </div>
+              <input type="hidden" name="latitude" value="${escapeHtml(u.latitude||'')}" />
+              <input type="hidden" name="longitude" value="${escapeHtml(u.longitude||'')}" />
+            </div>
+            <div class="field"><label>No. BPJS Kesehatan <span class="hint">(opsional)</span></label><input name="bpjsKes" value="${escapeHtml(u.bpjsKes||'')}" /></div>
+            <div class="field"><label>No. BPJS Ketenagakerjaan <span class="hint">(opsional)</span></label><input name="bpjsTk" value="${escapeHtml(u.bpjsTk||'')}" /></div>
+            <div class="field"><label>Golongan Darah <span class="hint">(opsional)</span></label>
+              <select name="golDarah">
+                <option value="">-- Pilih --</option>
+                ${['A','B','AB','O'].map(g => `<option ${u.golDarah===g?'selected':''}>${g}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:16px" class="right">
+            <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+          </div>
+        </form>
+      </div>
+    `;
+    qs('#btn-geo').addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('Browser tidak mendukung geolocation', 'error');
+      qs('#geo-info').textContent = 'Mendeteksi lokasi...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          qs('input[name=latitude]').value = pos.coords.latitude.toFixed(6);
+          qs('input[name=longitude]').value = pos.coords.longitude.toFixed(6);
+          qs('#geo-info').textContent = 'Koordinat: ' + pos.coords.latitude.toFixed(6) + ', ' + pos.coords.longitude.toFixed(6);
+          toast('Lokasi berhasil dideteksi', 'success');
+        },
+        (err) => { qs('#geo-info').textContent = 'Gagal: ' + err.message; toast('Gagal deteksi lokasi: ' + err.message, 'error'); },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+    qs('#photo-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (file.size > 3 * 1024 * 1024) return toast('Foto terlalu besar (max 3MB)', 'error');
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const b64 = reader.result.split(',')[1];
+        try {
+          const res = await api('uploadPhoto', state.token, b64, file.type, file.name);
+          qs('#profile-photo').src = res.url;
+          state.user.photoUrl = res.url;
+          localStorage.setItem('hris_user', JSON.stringify(state.user));
+          toast('Foto berhasil diupload', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      };
+      reader.readAsDataURL(file);
+    });
+    qs('#profile-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const data = formToObject(ev.target);
+      try {
+        await api('updateProfile', state.token, data);
+        toast('Profil tersimpan', 'success');
+        const fresh = await api('getMe', state.token);
+        state.user = fresh; localStorage.setItem('hris_user', JSON.stringify(fresh)); updateTopbar();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }).catch(err => toast(err.message, 'error'));
+}
+
+function renderMemberCuti(el) {
+  el.innerHTML = `
+    <div class="card">
+      <h2>Ajukan Cuti</h2>
+      <form id="cuti-form">
+        <div class="form-grid">
+          <div class="field"><label>Tanggal Mulai</label><input type="date" name="mulai" required /></div>
+          <div class="field"><label>Tanggal Selesai</label><input type="date" name="selesai" required /></div>
+          <div class="field"><label>Jenis Cuti</label>
+            <select name="jenis">
+              <option>Tahunan</option><option>Sakit</option><option>Melahirkan</option>
+              <option>Menikah</option><option>Keluarga Meninggal</option><option>Lainnya</option>
+            </select>
+          </div>
+          <div class="field"><label>Alasan</label><input name="alasan" /></div>
+        </div>
+        <div class="right" style="margin-top:12px"><button class="btn btn-primary">Ajukan</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Riwayat Pengajuan Cuti</h2>
+      <div id="cuti-list"><div class="muted">Memuat...</div></div>
+    </div>
+  `;
+  qs('#cuti-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('ajukanCuti', state.token, formToObject(e.target));
+      toast('Pengajuan cuti terkirim', 'success');
+      e.target.reset(); loadCutiList();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  loadCutiList();
+  function loadCutiList() {
+    api('listCuti', state.token, true).then(rows => {
+      const c = qs('#cuti-list');
+      if (!rows.length) { c.innerHTML = '<div class="muted">Belum ada pengajuan.</div>'; return; }
+      c.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>
+        <th>Diajukan</th><th>Mulai</th><th>Selesai</th><th>Jenis</th><th>Alasan</th><th>Status</th><th>Catatan</th>
+      </tr></thead><tbody>${rows.map(r=>`<tr>
+        <td>${escapeHtml(r.diajukan)}</td><td>${escapeHtml(r.mulai)}</td><td>${escapeHtml(r.selesai)}</td>
+        <td>${escapeHtml(r.jenis)}</td><td>${escapeHtml(r.alasan)}</td>
+        <td>${fmtCutiStatus(r.status)}</td><td>${escapeHtml(r.catatanAdmin||'-')}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+    }).catch(err => toast(err.message, 'error'));
+  }
+}
+
+function renderMemberResign(el) {
+  el.innerHTML = `
+    <div class="card">
+      <h2>Ajukan Resign</h2>
+      <p class="muted">Setelah pengajuan disetujui admin, akun Anda akan otomatis dinonaktifkan sejak tanggal efektif.</p>
+      <form id="resign-form">
+        <div class="form-grid">
+          <div class="field"><label>Tanggal Efektif</label><input type="date" name="efektif" required /></div>
+          <div class="field full"><label>Alasan</label><textarea name="alasan" required></textarea></div>
+        </div>
+        <div class="right" style="margin-top:12px"><button class="btn btn-danger">Ajukan Resign</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Riwayat Pengajuan Resign</h2>
+      <div id="resign-list"><div class="muted">Memuat...</div></div>
+    </div>
+  `;
+  qs('#resign-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!await confirmDialog('Yakin mengajukan resign?')) return;
+    try {
+      await api('ajukanResign', state.token, formToObject(e.target));
+      toast('Pengajuan resign terkirim', 'success');
+      e.target.reset(); loadResignList();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  loadResignList();
+  function loadResignList() {
+    api('listResign', state.token, true).then(rows => {
+      const c = qs('#resign-list');
+      if (!rows.length) { c.innerHTML = '<div class="muted">Belum ada pengajuan.</div>'; return; }
+      c.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>
+        <th>Diajukan</th><th>Efektif</th><th>Alasan</th><th>Status</th><th>Catatan Admin</th>
+      </tr></thead><tbody>${rows.map(r=>`<tr>
+        <td>${escapeHtml(r.diajukan)}</td><td>${escapeHtml(r.efektif)}</td>
+        <td>${escapeHtml(r.alasan)}</td><td>${fmtCutiStatus(r.status)}</td>
+        <td>${escapeHtml(r.catatanAdmin||'-')}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+    }).catch(err => toast(err.message, 'error'));
+  }
+}
+
+function renderPengumumanList(el, isAdmin) {
+  el.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0">Pengumuman</h2>
+        <div class="spacer"></div>
+        ${isAdmin ? '<button class="btn btn-primary btn-sm" id="btn-new-pg">+ Buat Pengumuman</button>' : ''}
+      </div>
+      <div id="pg-list"><div class="muted">Memuat...</div></div>
+    </div>
+  `;
+  if (isAdmin) qs('#btn-new-pg').addEventListener('click', openCreatePengumuman);
+  api('listPengumuman', state.token).then(rows => {
+    const c = qs('#pg-list');
+    if (!rows.length) { c.innerHTML = '<div class="muted">Belum ada pengumuman.</div>'; return; }
+    c.innerHTML = rows.map(p => `
+      <div class="announcement ${p.penting?'penting':''}">
+        <h4>${escapeHtml(p.judul)} ${p.penting?'<span class="badge badge-danger">Penting</span>':''}
+          ${isAdmin ? `<button class="btn btn-sm btn-danger" style="float:right" data-del="${escapeHtml(p.id)}">Hapus</button>` : ''}
+        </h4>
+        <div class="meta">${escapeHtml(p.tanggal)} &middot; ${escapeHtml(p.penulis)}</div>
+        <div>${escapeHtml(p.isi).replace(/\n/g,'<br/>')}</div>
+      </div>
+    `).join('');
+    if (isAdmin) qsa('[data-del]', c).forEach(btn => btn.addEventListener('click', async () => {
+      if (!await confirmDialog('Hapus pengumuman ini?')) return;
+      await api('deletePengumuman', state.token, btn.dataset.del);
+      toast('Pengumuman dihapus', 'success'); renderPengumumanList(el, true);
+    }));
+  }).catch(err => toast(err.message, 'error'));
+}
+
+function openCreatePengumuman() {
+  openModal('Buat Pengumuman', `
+    <form id="pg-form">
+      <div class="field" style="margin-bottom:10px"><label>Judul</label><input name="judul" required /></div>
+      <div class="field" style="margin-bottom:10px"><label>Isi</label><textarea name="isi" rows="5" required></textarea></div>
+      <div class="field"><label><input type="checkbox" name="penting" /> Tandai sebagai Penting</label></div>
+    </form>
+  `, async () => {
+    const data = formToObject(qs('#pg-form'));
+    try {
+      await api('createPengumuman', state.token, data);
+      toast('Pengumuman dibuat', 'success'); closeModal();
+      const active = state.data.adminTab || state.data.memberTab;
+      if (active === 'pengumuman') renderPengumumanList(qs('#tab-content'), state.user.role === 'admin');
+    } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+function renderPostingList(el, isAdmin) {
+  el.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0">Postingan Media Sosial</h2>
+        <div class="spacer"></div>
+        ${isAdmin ? '<button class="btn btn-primary btn-sm" id="btn-new-ps">+ Buat Postingan</button>' : ''}
+      </div>
+      <div id="ps-list"><div class="muted">Memuat...</div></div>
+    </div>
+  `;
+  if (isAdmin) qs('#btn-new-ps').addEventListener('click', openCreatePosting);
+  api('listPosting', state.token).then(rows => {
+    const c = qs('#ps-list');
+    if (!rows.length) { c.innerHTML = '<div class="muted">Belum ada postingan.</div>'; return; }
+    c.innerHTML = '<div class="post-grid">' + rows.map(p => `
+      <div class="post-card">
+        ${p.imageUrl ? `<img src="${escapeHtml(p.imageUrl)}" alt="" onerror="this.style.display='none'" />` : ''}
+        <div class="post-body">
+          <h4>${escapeHtml(p.judul)}</h4>
+          <div class="post-text">${escapeHtml(p.isi)}</div>
+          <div class="post-meta">
+            <span class="badge badge-info">${escapeHtml(p.platform)}</span>
+            <span>${escapeHtml(p.tanggal)}</span>
+          </div>
+          <div class="flex">
+            ${p.link ? `<a href="${escapeHtml(p.link)}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">Buka Link</a>` : ''}
+            ${isAdmin ? `<button class="btn btn-sm btn-danger" data-del="${escapeHtml(p.id)}">Hapus</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('') + '</div>';
+    if (isAdmin) qsa('[data-del]', c).forEach(btn => btn.addEventListener('click', async () => {
+      if (!await confirmDialog('Hapus postingan ini?')) return;
+      await api('deletePosting', state.token, btn.dataset.del);
+      toast('Postingan dihapus', 'success'); renderPostingList(el, true);
+    }));
+  }).catch(err => toast(err.message, 'error'));
+}
+
+function openCreatePosting() {
+  openModal('Buat Postingan', `
+    <form id="ps-form">
+      <div class="field" style="margin-bottom:10px"><label>Judul</label><input name="judul" required /></div>
+      <div class="field" style="margin-bottom:10px"><label>Isi</label><textarea name="isi" rows="4"></textarea></div>
+      <div class="field" style="margin-bottom:10px"><label>URL Gambar (opsional)</label><input name="imageUrl" placeholder="https://..." /></div>
+      <div class="field" style="margin-bottom:10px"><label>Link Postingan (opsional)</label><input name="link" placeholder="https://instagram.com/..." /></div>
+      <div class="field"><label>Platform</label>
+        <select name="platform">
+          <option>Web</option><option>Facebook</option><option>Instagram</option>
+          <option>Twitter/X</option><option>TikTok</option><option>YouTube</option>
+        </select>
+      </div>
+    </form>
+  `, async () => {
+    const data = formToObject(qs('#ps-form'));
+    try {
+      await api('createPosting', state.token, data);
+      toast('Postingan dibuat', 'success'); closeModal();
+      const active = state.data.adminTab || state.data.memberTab;
+      if (active === 'posting') renderPostingList(qs('#tab-content'), state.user.role === 'admin');
+    } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+// ======= ADMIN VIEW ======= //
+function renderAdmin(root) {
+  const tabs = [
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'anggota', label: 'Anggota' },
+    { id: 'cuti', label: 'Kelola Cuti' },
+    { id: 'resign', label: 'Kelola Resign' },
+    { id: 'pengumuman', label: 'Pengumuman' },
+    { id: 'posting', label: 'Postingan' }
+  ];
+  const active = state.data.adminTab || 'dashboard';
+  root.innerHTML = `
+    <div class="container">
+      <div class="tabs">
+        ${tabs.map(t => `<button class="tab ${t.id===active?'active':''}" data-tab="${t.id}">${t.label}</button>`).join('')}
+      </div>
+      <div id="tab-content"></div>
+    </div>
+  `;
+  qsa('.tab').forEach(b => b.addEventListener('click', () => {
+    state.data.adminTab = b.dataset.tab; render();
+  }));
+  const tc = qs('#tab-content');
+  if (active === 'dashboard') renderAdminDashboard(tc);
+  else if (active === 'anggota') renderAdminAnggota(tc);
+  else if (active === 'cuti') renderAdminCuti(tc);
+  else if (active === 'resign') renderAdminResign(tc);
+  else if (active === 'pengumuman') renderPengumumanList(tc, true);
+  else if (active === 'posting') renderPostingList(tc, true);
+}
+
+function renderAdminDashboard(el) {
+  el.innerHTML = `<div class="card"><div class="muted">Memuat statistik...</div></div>`;
+  api('getStats', state.token).then(s => {
+    const bar = (obj) => {
+      const max = Math.max(1, ...Object.values(obj || {}));
+      return Object.entries(obj || {}).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `
+        <div class="bar-row">
+          <div class="bar-label" title="${escapeHtml(k)}">${escapeHtml(k)}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(v/max)*100}%"></div></div>
+          <div class="bar-value">${v}</div>
+        </div>
+      `).join('') || '<div class="muted">Belum ada data.</div>';
+    };
+    el.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-label">Total Anggota</div><div class="stat-value">${s.totalAnggota}</div></div>
+        <div class="stat success"><div class="stat-label">Login Hari Ini</div><div class="stat-value">${s.loginHariIni}</div></div>
+        <div class="stat warning"><div class="stat-label">Cuti Pending</div><div class="stat-value">${s.cutiPending}</div></div>
+        <div class="stat danger"><div class="stat-label">Resign Pending</div><div class="stat-value">${s.resignPending}</div></div>
+        <div class="stat warning"><div class="stat-label">Akun Terkunci</div><div class="stat-value">${s.terkunci}</div></div>
+        <div class="stat danger"><div class="stat-label">Belum Ada No. KTA</div><div class="stat-value">${s.tanpaKta}</div></div>
+      </div>
+      <div class="form-grid">
+        <div class="card"><h3>Anggota per Status</h3><div class="bar-list">${bar(s.anggotaPerStatus)}</div></div>
+        <div class="card"><h3>Anggota per Jabatan</h3><div class="bar-list">${bar(s.anggotaPerJabatan)}</div></div>
+        <div class="card"><h3>Anggota per Pendidikan</h3><div class="bar-list">${bar(s.anggotaPerPendidikan)}</div></div>
+        <div class="card"><h3>Anggota per Golongan Darah</h3><div class="bar-list">${bar(s.anggotaPerGolDarah)}</div></div>
+      </div>
+      <div class="card">
+        <h3>Aktivitas Login Terbaru</h3>
+        <div class="table-wrap"><table class="table"><thead><tr>
+          <th>Waktu</th><th>NIK ID</th><th>Nama</th><th>Role</th><th>Aksi</th>
+        </tr></thead><tbody>${
+          (s.loginTerbaru || []).map(l => `<tr>
+            <td>${escapeHtml(l.waktu)}</td><td>${escapeHtml(l.nikId)}</td>
+            <td>${escapeHtml(l.nama)}</td><td>${escapeHtml(l.role)}</td>
+            <td><span class="badge ${l.action==='LOGIN'?'badge-success':'badge-muted'}">${escapeHtml(l.action)}</span></td>
+          </tr>`).join('') || '<tr><td colspan="5" class="muted center">Belum ada log.</td></tr>'
+        }</tbody></table></div>
+      </div>
+    `;
+  }).catch(err => toast(err.message, 'error'));
+}
+
+function renderAdminAnggota(el) {
+  el.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <input type="search" id="search-anggota" class="search-input" placeholder="Cari NIK ID, Nama, No. KTA, Jabatan..." />
+        <select id="filter-status" class="search-input" style="max-width:150px">
+          <option value="">Semua Status</option>
+          <option>Aktif</option><option>Nonaktif</option><option>Resign</option>
+        </select>
+        <div class="spacer"></div>
+        <button class="btn btn-primary btn-sm" id="btn-new-anggota">+ Tambah Anggota</button>
+      </div>
+      <div id="anggota-table"><div class="muted">Memuat...</div></div>
+    </div>
+  `;
+  const load = () => {
+    const search = qs('#search-anggota').value;
+    const status = qs('#filter-status').value;
+    api('listAnggota', state.token, { search, status }).then(rows => {
+      const c = qs('#anggota-table');
+      if (!rows.length) { c.innerHTML = '<div class="muted center">Tidak ada data.</div>'; return; }
+      c.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>
+        <th>NIK ID</th><th>Nama</th><th>No. KTA</th><th>Jabatan</th>
+        <th>Status Kerja</th><th>Status Akun</th><th>Kunci</th><th>Role</th><th>Aksi</th>
+      </tr></thead><tbody>${rows.map(a => `<tr>
+        <td><b>${escapeHtml(a.nikId)}</b></td>
+        <td>${escapeHtml(a.nama)}</td>
+        <td>${escapeHtml(a.noKta||'-')}</td>
+        <td>${escapeHtml(a.jabatan||'-')}</td>
+        <td>${escapeHtml(a.statusKerja||'-')}</td>
+        <td>${fmtStatusBadge(a.active)}</td>
+        <td>${a.locked?'<span class="badge badge-danger">Terkunci</span>':'<span class="badge badge-success">Aktif</span>'}</td>
+        <td><span class="badge ${a.role==='admin'?'badge-info':'badge-muted'}">${escapeHtml(a.role||'anggota')}</span></td>
+        <td>
+          <button class="btn btn-sm btn-secondary" data-act="edit" data-nik="${escapeHtml(a.nikId)}">Edit</button>
+          <button class="btn btn-sm btn-warning" data-act="lock" data-nik="${escapeHtml(a.nikId)}" data-locked="${a.locked}">${a.locked?'Buka':'Kunci'}</button>
+          <button class="btn btn-sm btn-secondary" data-act="status" data-nik="${escapeHtml(a.nikId)}">Status</button>
+        </td>
+      </tr>`).join('')}</tbody></table></div>`;
+      qsa('[data-act]', c).forEach(btn => btn.addEventListener('click', () => {
+        const nik = btn.dataset.nik, act = btn.dataset.act;
+        const a = rows.find(x => x.nikId === nik);
+        if (act === 'edit') openEditAnggota(a, load);
+        else if (act === 'lock') toggleLockFlow(a, load);
+        else if (act === 'status') openStatusFlow(a, load);
+      }));
+    }).catch(err => toast(err.message, 'error'));
+  };
+  qs('#search-anggota').addEventListener('input', debounce(load, 300));
+  qs('#filter-status').addEventListener('change', load);
+  qs('#btn-new-anggota').addEventListener('click', () => openEditAnggota(null, load));
+  load();
+}
+
+function debounce(fn, wait) {
+  let t; return function(...a) { clearTimeout(t); t = setTimeout(() => fn.apply(this, a), wait); };
+}
+
+function openEditAnggota(a, onSaved) {
+  const isNew = !a;
+  a = a || { role: 'anggota', active: 'Aktif', statusKerja: 'Aktif', locked: false };
+  openModal(isNew ? 'Tambah Anggota' : 'Edit Anggota: ' + a.nama, `
+    <form id="ang-form">
+      <div class="form-grid">
+        <div class="field"><label>NIK ID Card *</label>
+          <input name="nikId" required value="${escapeHtml(a.nikId||'')}" ${isNew?'':'readonly'} />
+        </div>
+        <div class="field"><label>No. KTA</label><input name="noKta" value="${escapeHtml(a.noKta||'')}" /></div>
+        <div class="field full"><label>Nama Lengkap *</label><input name="nama" required value="${escapeHtml(a.nama||'')}" /></div>
+        <div class="field"><label>NIK KTP</label><input name="nikKtp" value="${escapeHtml(a.nikKtp||'')}" /></div>
+        <div class="field"><label>Tempat Lahir</label><input name="tempatLahir" value="${escapeHtml(a.tempatLahir||'')}" /></div>
+        <div class="field"><label>Tanggal Lahir *</label>
+          <input type="date" name="tanggalLahir" required value="${escapeHtml(a.tanggalLahir||'')}" />
+          <div class="hint">Digunakan sebagai password login (format YYYY-MM-DD)</div>
+        </div>
+        <div class="field"><label>No. HP</label><input name="noHp" value="${escapeHtml(a.noHp||'')}" /></div>
+        <div class="field"><label>Jabatan</label><input name="jabatan" value="${escapeHtml(a.jabatan||'')}" /></div>
+        <div class="field"><label>Status Kerja</label>
+          <select name="statusKerja">
+            ${['Aktif','Kontrak','Tetap','Probation','Magang'].map(x => `<option ${a.statusKerja===x?'selected':''}>${x}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>Lama Bekerja</label><input name="lamaBekerja" value="${escapeHtml(a.lamaBekerja||'')}" /></div>
+        <div class="field"><label>Pendidikan Terakhir</label>
+          <select name="pendidikan">
+            <option value="">--</option>
+            ${['SD','SMP','SMA/SMK','D1','D2','D3','D4','S1','S2','S3'].map(p => `<option ${a.pendidikan===p?'selected':''}>${p}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field full"><label>Alamat</label><textarea name="alamat">${escapeHtml(a.alamat||'')}</textarea></div>
+        <div class="field"><label>Role *</label>
+          <select name="role">
+            <option value="anggota" ${a.role==='anggota'?'selected':''}>Anggota</option>
+            <option value="admin" ${a.role==='admin'?'selected':''}>Admin</option>
+          </select>
+        </div>
+        <div class="field"><label>Status Akun *</label>
+          <select name="active">
+            ${['Aktif','Nonaktif','Resign'].map(x => `<option ${a.active===x?'selected':''}>${x}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    </form>
+  `, async () => {
+    const data = formToObject(qs('#ang-form'));
+    try {
+      if (isNew) await api('createAnggota', state.token, data);
+      else await api('updateAnggota', state.token, a.nikId, data);
+      toast('Data tersimpan', 'success'); closeModal();
+      if (onSaved) onSaved();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+async function toggleLockFlow(a, onDone) {
+  const target = !a.locked;
+  if (!await confirmDialog((target ? 'Kunci' : 'Buka kunci') + ' akun ' + a.nama + '?')) return;
+  try {
+    await api('toggleLockAnggota', state.token, a.nikId, target);
+    toast('Status kunci diperbarui', 'success'); if (onDone) onDone();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+function openStatusFlow(a, onDone) {
+  openModal('Ubah Status: ' + a.nama, `
+    <form id="st-form">
+      <div class="field"><label>Status Akun</label>
+        <select name="status">
+          ${['Aktif','Nonaktif','Resign'].map(x => `<option ${a.active===x?'selected':''}>${x}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <label>No. KTA</label>
+        <input name="noKta" value="${escapeHtml(a.noKta||'')}" placeholder="Kosongkan jika belum ada" />
+      </div>
+    </form>
+  `, async () => {
+    const data = formToObject(qs('#st-form'));
+    try {
+      await api('setAnggotaStatus', state.token, a.nikId, data.status);
+      if (data.noKta !== a.noKta) await api('setNoKta', state.token, a.nikId, data.noKta);
+      toast('Perubahan disimpan', 'success'); closeModal(); if (onDone) onDone();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+function renderAdminCuti(el) {
+  el.innerHTML = `<div class="card"><h2>Kelola Pengajuan Cuti</h2><div id="cuti-admin-list"><div class="muted">Memuat...</div></div></div>`;
+  const load = () => api('listCuti', state.token, false).then(rows => {
+    const c = qs('#cuti-admin-list');
+    if (!rows.length) { c.innerHTML = '<div class="muted center">Belum ada pengajuan.</div>'; return; }
+    c.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>
+      <th>Diajukan</th><th>NIK ID</th><th>Nama</th><th>Mulai</th><th>Selesai</th>
+      <th>Jenis</th><th>Alasan</th><th>Status</th><th>Catatan</th><th>Aksi</th>
+    </tr></thead><tbody>${rows.map(r => `<tr>
+      <td>${escapeHtml(r.diajukan)}</td><td>${escapeHtml(r.nikId)}</td><td>${escapeHtml(r.nama)}</td>
+      <td>${escapeHtml(r.mulai)}</td><td>${escapeHtml(r.selesai)}</td>
+      <td>${escapeHtml(r.jenis)}</td><td>${escapeHtml(r.alasan)}</td>
+      <td>${fmtCutiStatus(r.status)}</td><td>${escapeHtml(r.catatanAdmin||'-')}</td>
+      <td>${r.status==='Pending' ? `
+        <button class="btn btn-sm btn-success" data-act="approve" data-id="${escapeHtml(r.id)}">Setujui</button>
+        <button class="btn btn-sm btn-danger" data-act="reject" data-id="${escapeHtml(r.id)}">Tolak</button>
+      ` : '-'}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+    qsa('[data-act]', c).forEach(btn => btn.addEventListener('click', async () => {
+      const status = btn.dataset.act === 'approve' ? 'Disetujui' : 'Ditolak';
+      const catatan = prompt('Catatan admin (opsional):') || '';
+      try { await api('prosesCuti', state.token, btn.dataset.id, status, catatan);
+        toast('Diproses', 'success'); load(); }
+      catch (err) { toast(err.message, 'error'); }
+    }));
+  }).catch(err => toast(err.message, 'error'));
+  load();
+}
+
+function renderAdminResign(el) {
+  el.innerHTML = `<div class="card"><h2>Kelola Pengajuan Resign</h2><div id="resign-admin-list"><div class="muted">Memuat...</div></div></div>`;
+  const load = () => api('listResign', state.token, false).then(rows => {
+    const c = qs('#resign-admin-list');
+    if (!rows.length) { c.innerHTML = '<div class="muted center">Belum ada pengajuan.</div>'; return; }
+    c.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>
+      <th>Diajukan</th><th>NIK ID</th><th>Nama</th><th>Efektif</th><th>Alasan</th>
+      <th>Status</th><th>Catatan</th><th>Aksi</th>
+    </tr></thead><tbody>${rows.map(r => `<tr>
+      <td>${escapeHtml(r.diajukan)}</td><td>${escapeHtml(r.nikId)}</td><td>${escapeHtml(r.nama)}</td>
+      <td>${escapeHtml(r.efektif)}</td><td>${escapeHtml(r.alasan)}</td>
+      <td>${fmtCutiStatus(r.status)}</td><td>${escapeHtml(r.catatanAdmin||'-')}</td>
+      <td>${r.status==='Pending' ? `
+        <button class="btn btn-sm btn-success" data-act="approve" data-id="${escapeHtml(r.id)}">Setujui</button>
+        <button class="btn btn-sm btn-danger" data-act="reject" data-id="${escapeHtml(r.id)}">Tolak</button>
+      ` : '-'}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+    qsa('[data-act]', c).forEach(btn => btn.addEventListener('click', async () => {
+      const status = btn.dataset.act === 'approve' ? 'Disetujui' : 'Ditolak';
+      if (status === 'Disetujui' && !await confirmDialog('Menyetujui resign akan menonaktifkan akun anggota. Lanjutkan?')) return;
+      const catatan = prompt('Catatan admin (opsional):') || '';
+      try { await api('prosesResign', state.token, btn.dataset.id, status, catatan);
+        toast('Diproses', 'success'); load(); }
+      catch (err) { toast(err.message, 'error'); }
+    }));
+  }).catch(err => toast(err.message, 'error'));
+  load();
+}
+
+// ======= Modal helpers ======= //
+function openModal(title, bodyHtml, onSave) {
+  const root = qs('#modal-root');
+  root.innerHTML = `
+    <div class="modal-backdrop show">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>${escapeHtml(title)}</h3>
+          <button class="close-x" id="modal-close">&times;</button>
+        </div>
+        <div class="modal-body">${bodyHtml}</div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="modal-cancel">Batal</button>
+          <button class="btn btn-primary" id="modal-save">Simpan</button>
+        </div>
+      </div>
+    </div>
+  `;
+  qs('#modal-close').addEventListener('click', closeModal);
+  qs('#modal-cancel').addEventListener('click', closeModal);
+  qs('#modal-save').addEventListener('click', () => onSave && onSave());
+}
+function closeModal() { qs('#modal-root').innerHTML = ''; }
+
+// ======= Bootstrap ======= //
+document.addEventListener('DOMContentLoaded', () => {
+  startClock();
+  updateTopbar();
+  document.getElementById('btn-logout').addEventListener('click', doLogout);
+  render();
+});
+</script>
