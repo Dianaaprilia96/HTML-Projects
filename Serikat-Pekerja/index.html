@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Serikat Pekerja - Pendaftaran &amp; Manajemen Anggota</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<header class="navbar">
+  <div class="brand">
+    <span class="logo">SP</span>
+    <span id="brandName">Serikat Pekerja</span>
+  </div>
+  <nav>
+    <a href="#features">Fitur</a>
+    <a href="#daftar">Pendaftaran</a>
+    <a href="#pengaduan">Pengaduan</a>
+    <a href="#kontak">Kontak</a>
+    <a href="login.html" class="btn btn-primary btn-sm" style="margin-left:1.5rem;">Login Admin</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <h1 id="heroTitle">Selamat Datang di Serikat Pekerja</h1>
+  <p id="heroSubtitle">Wadah perjuangan, advokasi, dan kesejahteraan anggota. Daftar sebagai anggota, sampaikan pengaduan, dan ikuti pengumuman terbaru di sini.</p>
+  <div class="btn-row">
+    <a href="#daftar" class="btn btn-secondary" style="background:white;color:var(--primary-dark);">Daftar Anggota</a>
+    <a href="login.html" class="btn btn-primary" style="background:var(--accent);color:#1f2937;">Login Admin</a>
+  </div>
+</section>
+
+<main class="container">
+
+  <!-- Profil PUK ringkas -->
+  <section id="profil" class="mb-3">
+    <h2 class="section-title">Profil PUK</h2>
+    <div class="panel">
+      <div class="panel-body">
+        <div class="form-row">
+          <div>
+            <h3 id="pukNama" style="color:var(--primary-dark); margin-bottom:.5rem;"></h3>
+            <p class="text-muted" id="pukPerusahaan"></p>
+            <p class="mt-2" id="pukDeskripsi"></p>
+            <p class="mt-2"><strong>Alamat:</strong> <span id="pukAlamat"></span></p>
+            <p><strong>Telepon:</strong> <span id="pukTelepon"></span> &middot; <strong>Email:</strong> <span id="pukEmail"></span></p>
+          </div>
+          <div>
+            <h4 style="color:var(--primary-dark); margin-bottom:.5rem;">Visi</h4>
+            <p id="pukVisi" style="white-space:pre-wrap;"></p>
+            <h4 style="color:var(--primary-dark); margin: 1rem 0 .5rem;">Misi</h4>
+            <p id="pukMisi" style="white-space:pre-wrap;"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fitur -->
+  <section id="features" class="mb-3">
+    <h2 class="section-title">Fitur Layanan</h2>
+    <div class="card-grid">
+      <div class="feature-card">
+        <div class="icon">👥</div>
+        <h3>Pendaftaran Anggota</h3>
+        <p>Daftar online sebagai anggota serikat pekerja dengan mudah dan cepat.</p>
+      </div>
+      <div class="feature-card">
+        <div class="icon">📢</div>
+        <h3>Pengumuman</h3>
+        <p>Informasi rapat, pelatihan, dan kegiatan terbaru dari pengurus.</p>
+      </div>
+      <div class="feature-card">
+        <div class="icon">📨</div>
+        <h3>Pengaduan</h3>
+        <p>Sampaikan pengaduan dan aspirasi terkait pekerjaan secara langsung.</p>
+      </div>
+      <div class="feature-card">
+        <div class="icon">📤</div>
+        <h3>Pengajuan Resign</h3>
+        <p>Ajukan pengunduran diri secara resmi melalui sistem.</p>
+      </div>
+      <div class="feature-card">
+        <div class="icon">📱</div>
+        <h3>Media Sosial</h3>
+        <p>Ikuti kami di Instagram, TikTok, blog, dan website resmi.</p>
+      </div>
+      <div class="feature-card">
+        <div class="icon">🤖</div>
+        <h3>Asisten AI</h3>
+        <p>Tanya jawab cerdas dengan AI Gemini untuk pengurus.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pengumuman -->
+  <section id="pengumuman" class="mb-3">
+    <h2 class="section-title">Pengumuman Terbaru</h2>
+    <div id="listPengumumanPublik"></div>
+  </section>
+
+  <!-- Form pendaftaran anggota -->
+  <section id="daftar" class="mb-3">
+    <h2 class="section-title">Pendaftaran Anggota Baru</h2>
+    <div class="panel">
+      <div class="panel-body">
+        <p class="text-muted mb-2">Lengkapi formulir berikut untuk mendaftar sebagai anggota serikat pekerja. Pengurus akan memverifikasi data Anda.</p>
+        <form id="formDaftar">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Nama Lengkap *</label>
+              <input type="text" name="nama" required />
+            </div>
+            <div class="form-group">
+              <label>NIK *</label>
+              <input type="text" name="nik" pattern="\d{16}" maxlength="16" required />
+              <div class="help-text">16 digit NIK KTP</div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Jenis Kelamin *</label>
+              <select name="jenisKelamin" required>
+                <option value="">-- pilih --</option>
+                <option>Laki-laki</option>
+                <option>Perempuan</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Tanggal Lahir *</label>
+              <input type="date" name="tanggalLahir" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Alamat *</label>
+            <textarea name="alamat" rows="2" required></textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>No. HP/WhatsApp *</label>
+              <input type="tel" name="telepon" required />
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" name="email" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Departemen *</label>
+              <input type="text" name="departemen" required />
+            </div>
+            <div class="form-group">
+              <label>Jabatan *</label>
+              <input type="text" name="jabatan" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Tanggal Mulai Bekerja</label>
+            <input type="date" name="tanggalMasuk" />
+          </div>
+          <button type="submit" class="btn btn-primary">Daftar Sekarang</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pengaduan publik -->
+  <section id="pengaduan" class="mb-3">
+    <h2 class="section-title">Sampaikan Pengaduan</h2>
+    <div class="panel">
+      <div class="panel-body">
+        <form id="formPengaduan">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Nama (boleh anonim)</label>
+              <input type="text" name="nama" placeholder="Nama atau Anonim" />
+            </div>
+            <div class="form-group">
+              <label>NIA (jika anggota)</label>
+              <input type="text" name="nia" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Kategori *</label>
+              <select name="kategori" required>
+                <option value="">-- pilih --</option>
+                <option>Hak Pekerja</option>
+                <option>Lingkungan Kerja</option>
+                <option>Hubungan Industrial</option>
+                <option>Gaji &amp; Tunjangan</option>
+                <option>Lainnya</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Subjek *</label>
+              <input type="text" name="subjek" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Isi Pengaduan *</label>
+            <textarea name="isi" rows="4" required></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Kirim Pengaduan</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pengajuan resign publik -->
+  <section id="resign" class="mb-3">
+    <h2 class="section-title">Pengajuan Resign</h2>
+    <div class="panel">
+      <div class="panel-body">
+        <form id="formResign">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Nama Lengkap *</label>
+              <input type="text" name="nama" required />
+            </div>
+            <div class="form-group">
+              <label>NIA *</label>
+              <input type="text" name="nia" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Departemen *</label>
+              <input type="text" name="departemen" required />
+            </div>
+            <div class="form-group">
+              <label>Tanggal Efektif Keluar *</label>
+              <input type="date" name="tanggalKeluar" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Alasan *</label>
+            <textarea name="alasan" rows="3" required></textarea>
+          </div>
+          <button type="submit" class="btn btn-warning">Ajukan Resign</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Kontak Pengurus -->
+  <section id="kontak" class="mb-3">
+    <h2 class="section-title">Kontak Pengurus</h2>
+    <div class="card-grid" id="listPengurusPublik"></div>
+  </section>
+
+  <!-- Media Sosial -->
+  <section id="medsos" class="mb-3">
+    <h2 class="section-title">Media Sosial Resmi</h2>
+    <div class="social-grid" id="listMedsosPublik"></div>
+  </section>
+
+</main>
+
+<footer style="background: var(--sidebar-bg); color: #94a3b8; padding: 2rem 1rem; text-align: center; margin-top: 3rem;">
+  <p>&copy; 2025 <span id="footerNama">Serikat Pekerja</span>. Semua hak dilindungi.</p>
+  <p style="margin-top:.5rem; font-size:.85rem;">Aplikasi Manajemen Serikat Pekerja</p>
+</footer>
+
+<script src="js/storage.js"></script>
+<script src="js/public.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin - Serikat Pekerja</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<div class="admin-wrap">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">SP</div>
+      <div>
+        <div id="brandName">Serikat Pekerja</div>
+        <div style="font-size:.75rem; color: #94a3b8; font-weight:400;">Admin Panel</div>
+      </div>
+    </div>
+    <ul class="menu">
+      <li><a href="#" data-page="dashboard" class="active">📊 Dashboard</a></li>
+      <li><a href="#" data-page="anggota">👥 Manajemen Anggota</a></li>
+      <li><a href="#" data-page="pengumuman">📢 Pengumuman</a></li>
+      <li><a href="#" data-page="resign">📤 Pengajuan Resign <span class="badge" id="badgeResign" style="display:none;"></span></a></li>
+      <li><a href="#" data-page="pengaduan">📨 Pengaduan <span class="badge" id="badgePengaduan" style="display:none;"></span></a></li>
+      <li><a href="#" data-page="kontrak">📄 Data Kontrak Pekerja</a></li>
+      <li class="divider"></li>
+      <li><a href="#" data-page="pengurus">📞 WhatsApp Pengurus</a></li>
+      <li><a href="#" data-page="medsos">🌐 Media Sosial</a></li>
+      <li><a href="#" data-page="profil">🏢 Profil PUK</a></li>
+      <li><a href="#" data-page="ai">🤖 AI Gemini</a></li>
+      <li class="divider"></li>
+      <li><a href="index.html" target="_blank">🔗 Lihat Halaman Publik</a></li>
+      <li><a href="#" id="btnLogout">🚪 Logout</a></li>
+    </ul>
+    <div class="footer-info">
+      <strong id="adminName">Admin</strong><br>
+      <span id="adminRole">Administrator</span>
+    </div>
+  </aside>
+
+  <div class="main-content">
+    <header class="topbar">
+      <div style="display:flex; align-items:center; gap:.75rem;">
+        <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+        <h1 id="pageTitle">Dashboard</h1>
+      </div>
+      <div class="user-info">
+        <div class="avatar" id="userAvatar">A</div>
+        <div>
+          <div style="font-weight:600;" id="topAdminName">Admin</div>
+          <div style="font-size:.8rem; color: var(--text-muted);">Online</div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content-area" id="contentArea">
+      <!-- Diisi oleh JS -->
+      <div class="text-center text-muted" style="padding:3rem;">Memuat...</div>
+    </main>
+  </div>
+</div>
+
+<!-- Modal Generic -->
+<div class="modal-backdrop" id="genericModal">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="modalTitle">Modal</h3>
+      <button class="modal-close" onclick="Modal.close('genericModal')">&times;</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-footer" id="modalFooter">
+      <button class="btn btn-secondary" onclick="Modal.close('genericModal')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- SheetJS untuk Excel import/export -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/admin.js"></script>
+
+</body>
+</html>
