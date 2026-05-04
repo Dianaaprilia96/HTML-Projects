@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Login Admin - Serikat Pekerja</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand">
+      <div class="logo">SP</div>
+      <h2>Login Admin</h2>
+      <p>Aplikasi Manajemen Serikat Pekerja</p>
+    </div>
+
+    <div class="alert">
+      <strong>Demo:</strong> username <code>admin</code>, password <code>admin123</code>
+    </div>
+
+    <form id="formLogin">
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" name="username" required autofocus />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" name="password" required />
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Masuk</button>
+    </form>
+
+    <div class="text-center mt-2">
+      <a href="index.html">&larr; Kembali ke halaman publik</a>
+    </div>
+  </div>
+</div>
+
+<script src="js/storage.js"></script>
+<script>
+  if (Auth.isLoggedIn()) {
+    window.location.href = 'admin.html';
+  }
+  document.getElementById('formLogin').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    const u = f.username.value.trim();
+    const p = f.password.value;
+    if (Auth.login(u, p)) {
+      Toast.success('Login berhasil. Mengalihkan...');
+      setTimeout(() => window.location.href = 'admin.html', 600);
+    } else {
+      Toast.error('Username atau password salah!');
+    }
+  });
+</script>
+
+</body>
+</html>
